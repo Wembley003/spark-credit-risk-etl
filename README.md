@@ -1,5 +1,7 @@
 # ETL de riesgo de crédito con PySpark
 
+> **Resultado verificado:** sobre la cartera de ejemplo (24 créditos), EAD **$17,955,000** y pérdida esperada **$358,595** — las mismas cifras que el agente de crédito y el lago de Azure, calculadas por dos motores independientes (Spark y pandas). 34 pruebas en verde.
+
 Un pipeline ETL chico y honesto: lee una cartera de créditos, revisa
 que los datos tengan sentido, calcula las métricas de riesgo que un
 analista miraría cada mañana y las deja guardadas en Parquet y en CSV.
@@ -265,3 +267,10 @@ Wembley Emmanuel Ibarra Tepato — noviembre 2026.
 ## Licencia
 
 MIT.
+
+
+---
+
+## Contacto
+
+¿Tienes una cartera de crédito y necesitas medir su riesgo? Ofrezco diagnóstico de riesgo de crédito y tableros Power BI para cajas populares, SOFOMs y fintechs: wembleibarra@gmail.com · [LinkedIn](https://www.linkedin.com/in/wembley-ibarra) · [github.com/Wembley003](https://github.com/Wembley003)
