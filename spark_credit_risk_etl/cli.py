@@ -4,8 +4,8 @@ Línea de comandos del ETL.
 
 Dos formas de correrlo, según lo que tenga la máquina:
 
-    python -m spark_credit_risk_etl.cli --input data/portfolio_sample.csv
-    spark-submit run_etl.py --input data/portfolio_sample.csv
+    python -m spark_credit_risk_etl.cli --input data/lendingclub_sample.csv
+    spark-submit run_etl.py --input data/lendingclub_sample.csv
 
 Y una tercera para cuando no hay Java a la mano:
 
@@ -32,7 +32,7 @@ EXIT_BAD_ARGS = 2
 EXIT_INVALID_DATA = 3
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_INPUT = PROJECT_ROOT / "data" / "portfolio_sample.csv"
+DEFAULT_INPUT = PROJECT_ROOT / "data" / "lendingclub_sample.csv"
 DEFAULT_OUTPUT = PROJECT_ROOT / "outputs"
 
 
@@ -42,7 +42,7 @@ def _parse_args(argv=None):
     )
     parser.add_argument(
         "--input", default=str(DEFAULT_INPUT),
-        help="CSV de la cartera (por defecto: data/portfolio_sample.csv)",
+        help="CSV de la cartera (por defecto: data/lendingclub_sample.csv)",
     )
     parser.add_argument(
         "--output-dir", default=str(DEFAULT_OUTPUT),

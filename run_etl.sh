@@ -21,7 +21,7 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$PROJECT_DIR"
 
-INPUT="data/portfolio_sample.csv"
+INPUT="data/lendingclub_sample.csv"
 OUTPUT_DIR="outputs"
 MASTER="local[*]"
 REFERENCE=false

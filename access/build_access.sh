@@ -3,7 +3,7 @@
 #
 # Qué hace, en orden:
 #   1. Vuelca la cartera y sus resúmenes a access/csv/*.csv + schema.txt
-#      (dump_from_outputs.py: pandas sobre data/portfolio_sample.csv;
+#      (dump_from_outputs.py: pandas sobre data/lendingclub_sample.csv;
 #      no hay base SQLite en este proyecto, el ETL trabaja con
 #      DataFrames). Usa el python del venv del proyecto si existe,
 #      si no el python3 del sistema (que también trae pandas).

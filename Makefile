@@ -35,7 +35,7 @@ venv:
 install: venv
 
 test:
-	$(PYTHON) -m pytest tests -q
+	$(PYTHON) -m pytest tests -q --basetemp=$(CURDIR)/.pytest-tmp
 
 test-reference:
 	$(PYTHON) -m pytest tests/test_reference_impl.py -q

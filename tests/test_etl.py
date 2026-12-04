@@ -15,7 +15,7 @@ import pytest
 
 from spark_credit_risk_etl import etl, reference_impl
 
-DATA = Path(__file__).resolve().parent.parent / "data" / "portfolio_sample.csv"
+DATA = Path(__file__).resolve().parent.parent / "data" / "lendingclub_sample.csv"
 
 
 @pytest.fixture(scope="module")
@@ -41,9 +41,9 @@ def _leer_csv_independiente():
         ]
 
 
-def test_lectura_24_creditos(spark):
+def test_lectura_10000_creditos(spark):
     df = etl.read_portfolio(spark, DATA)
-    assert df.count() == 24
+    assert df.count() == 10_000
     assert df.columns == ["id_credito", "segmento", "ead", "pd", "lgd", "estatus"]
 
 
@@ -90,15 +90,15 @@ def test_resumen_cifras_exactas(spark):
 
     df = etl.add_expected_loss(etl.read_portfolio(spark, DATA))
     resumen = etl.row_to_dict(etl.portfolio_summary_df(df).collect()[0])
-    assert resumen["numero_creditos"] == 24
+    assert resumen["numero_creditos"] == 10_000
     assert resumen["ead_total"] == pytest.approx(ead)
     assert resumen["perdida_esperada_total"] == pytest.approx(el)
     assert resumen["pd_ponderada"] == pytest.approx(pd_pond)
     assert resumen["cartera_vencida"] == pytest.approx(vencida)
     assert resumen["morosidad_pct"] == pytest.approx(100 * vencida / ead)
-    # Y las cifras que ya conocíamos del agente: tienen que salir iguales.
-    assert resumen["ead_total"] == pytest.approx(17_955_000.0)
-    assert resumen["perdida_esperada_total"] == pytest.approx(358_595.0)
+    # Y las cifras de la cartera real de LendingClub: tienen que salir iguales.
+    assert resumen["ead_total"] == pytest.approx(144_768_200.0)
+    assert resumen["perdida_esperada_total"] == pytest.approx(13_646_385.34)
 
 
 def test_segmentos_suman_al_total(spark):
@@ -106,7 +106,7 @@ def test_segmentos_suman_al_total(spark):
     resumen = etl.row_to_dict(etl.portfolio_summary_df(df).collect()[0])
     segmentos = etl.segment_summary_df(df).collect()
     assert {r["segmento"] for r in segmentos} == {
-        "Consumo", "Hipotecario", "PyME", "Tarjeta",
+        "A", "B", "C", "D", "E", "F", "G",
     }
     assert sum(r["ead_total"] for r in segmentos) == pytest.approx(
         resumen["ead_total"]
@@ -114,7 +114,7 @@ def test_segmentos_suman_al_total(spark):
     assert sum(r["perdida_esperada_total"] for r in segmentos) == pytest.approx(
         resumen["perdida_esperada_total"]
     )
-    assert sum(r["numero_creditos"] for r in segmentos) == 24
+    assert sum(r["numero_creditos"] for r in segmentos) == 10_000
 
 
 def test_spark_y_pandas_dan_lo_mismo(spark):
@@ -131,16 +131,16 @@ def test_spark_y_pandas_dan_lo_mismo(spark):
 def test_run_etl_escribe_parquet_y_csv(spark, tmp_path):
     out = tmp_path / "outputs"
     result = etl.run_etl(DATA, out, spark=spark)
-    assert result["summary"]["ead_total"] == pytest.approx(17_955_000.0)
-    # Bronce: lo crudo tal como llegó (24 filas, sin columnas calculadas).
+    assert result["summary"]["ead_total"] == pytest.approx(144_768_200.0)
+    # Bronce: lo crudo tal como llegó (10,000 filas, sin columnas calculadas).
     cruda = spark.read.parquet(str(out / "bronze" / "parquet" / "cartera_cruda"))
-    assert cruda.count() == 24
+    assert cruda.count() == 10_000
     assert cruda.columns == [
         "id_credito", "segmento", "ead", "pd", "lgd", "estatus",
     ]
     # Plata: la cartera limpia y enriquecida.
     cartera = spark.read.parquet(str(out / "silver" / "parquet" / "cartera_limpia"))
-    assert cartera.count() == 24
+    assert cartera.count() == 10_000
     assert "perdida_esperada" in cartera.columns
     assert "pd_bucket" in cartera.columns
     # Oro: los resúmenes, en Parquet y en CSV.
@@ -151,9 +151,9 @@ def test_run_etl_escribe_parquet_y_csv(spark, tmp_path):
     assert len(csv_files) == 1
     with open(csv_files[0], encoding="utf-8") as f:
         filas = list(csv.DictReader(f))
-    assert len(filas) == 4
+    assert len(filas) == 7
     assert {r["segmento"] for r in filas} == {
-        "Consumo", "Hipotecario", "PyME", "Tarjeta",
+        "A", "B", "C", "D", "E", "F", "G",
     }
 
 

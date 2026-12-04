@@ -9,8 +9,7 @@ en sí (esos ya los cubren test_etl y test_reference_impl):
 - Plata es la compuerta: si los datos no pasan la validación, no se
   escribe nada en Plata ni en Oro, y lo que sí se escribe ya no tiene
   filas inválidas.
-- Oro reproduce las cifras conocidas de la cartera (las del agente
-  ADK), en Spark y en pandas por igual.
+- Oro reproduce las cifras conocidas de la cartera (las de LendingClub), en Spark y en pandas por igual.
 
 Si una capa se salta o se reordena, alguna de estas pruebas se cae:
 esa es la gracia de probar la estructura y no solo el resultado.
@@ -24,7 +23,7 @@ import pytest
 
 from spark_credit_risk_etl import etl, reference_impl
 
-DATA = Path(__file__).resolve().parent.parent / "data" / "portfolio_sample.csv"
+DATA = Path(__file__).resolve().parent.parent / "data" / "lendingclub_sample.csv"
 
 
 @pytest.fixture(scope="module")
@@ -51,14 +50,14 @@ def _suma_ead_csv():
 def test_bronce_preserva_filas_crudas(spark, tmp_path):
     out = tmp_path / "outputs"
     df, written = etl.to_bronze(spark, DATA, out)
-    assert df.count() == 24
+    assert df.count() == 10_000
     # El Bronce no agrega nada: solo las 6 columnas que traía el CSV.
     assert df.columns == ["id_credito", "segmento", "ead", "pd", "lgd", "estatus"]
     assert "perdida_esperada" not in df.columns
     assert "pd_bucket" not in df.columns
     # Y lo que se guardó es lo mismo que llegó, peso por peso.
     guardada = spark.read.parquet(written["parquet"])
-    assert guardada.count() == 24
+    assert guardada.count() == 10_000
     assert guardada.agg({"ead": "sum"}).collect()[0][0] == pytest.approx(
         _suma_ead_csv()
     )
@@ -104,11 +103,11 @@ def test_oro_reproduce_cifras_conocidas(spark, tmp_path):
     result = etl.run_etl(DATA, out, spark=spark)
     assert set(result["outputs"]) == {"bronze", "silver", "gold"}
     resumen = result["summary"]
-    assert resumen["numero_creditos"] == 24
-    assert resumen["ead_total"] == pytest.approx(17_955_000.0)
-    assert resumen["perdida_esperada_total"] == pytest.approx(358_595.0)
-    assert resumen["pd_ponderada"] == pytest.approx(0.0430, abs=1e-4)
-    assert resumen["morosidad_pct"] == pytest.approx(31.30, abs=0.01)
+    assert resumen["numero_creditos"] == 10_000
+    assert resumen["ead_total"] == pytest.approx(144_768_200.0)
+    assert resumen["perdida_esperada_total"] == pytest.approx(13_646_385.34)
+    assert resumen["pd_ponderada"] == pytest.approx(0.2038, abs=1e-4)
+    assert resumen["morosidad_pct"] == pytest.approx(22.98, abs=0.01)
     # El Oro quedó guardado: los 4 resúmenes, en Parquet y en CSV.
     for nombre in (
         "resumen_cartera",
@@ -123,16 +122,16 @@ def test_oro_reproduce_cifras_conocidas(spark, tmp_path):
 def test_referencia_capas_en_orden(tmp_path):
     out = tmp_path / "outputs"
     df_raw, _ = reference_impl.to_bronze(DATA, out)
-    assert len(df_raw) == 24
+    assert len(df_raw) == 10_000
     df, _ = reference_impl.to_silver(df_raw, out)
     assert reference_impl.validate(df) == []
     summaries, _ = reference_impl.to_gold(df, out)
     resumen = summaries["resumen_cartera"].iloc[0]
-    assert int(resumen["numero_creditos"]) == 24
-    assert float(resumen["ead_total"]) == pytest.approx(17_955_000.0)
-    assert float(resumen["perdida_esperada_total"]) == pytest.approx(358_595.0)
-    assert float(resumen["pd_ponderada"]) == pytest.approx(0.0430, abs=1e-4)
-    assert float(resumen["morosidad_pct"]) == pytest.approx(31.30, abs=0.01)
+    assert int(resumen["numero_creditos"]) == 10_000
+    assert float(resumen["ead_total"]) == pytest.approx(144_768_200.0)
+    assert float(resumen["perdida_esperada_total"]) == pytest.approx(13_646_385.34)
+    assert float(resumen["pd_ponderada"]) == pytest.approx(0.2038, abs=1e-4)
+    assert float(resumen["morosidad_pct"]) == pytest.approx(22.98, abs=0.01)
     # Los archivos de cada capa están donde toca.
     assert (out / "bronze" / "parquet" / "cartera_cruda.parquet").is_file()
     assert (out / "silver" / "parquet" / "cartera_limpia.parquet").is_file()
@@ -303,11 +302,11 @@ def test_reglas_no_dependen_del_formato_de_salida(tmp_path):
         assert reference_impl.validate(df) == []
         df = reference_impl.add_expected_loss(df)
         resumen = reference_impl.portfolio_summary(df)
-        assert resumen["numero_creditos"] == 24
-        assert resumen["ead_total"] == 17_955_000
-        assert resumen["perdida_esperada_total"] == 358_595
-        assert round(resumen["pd_ponderada"], 4) == 0.0430
-        assert round(resumen["morosidad_pct"], 2) == 31.30
+        assert resumen["numero_creditos"] == 10_000
+        assert resumen["ead_total"] == 144_768_200
+        assert round(resumen["perdida_esperada_total"], 2) == 13_646_385.34
+        assert round(resumen["pd_ponderada"], 4) == 0.2038
+        assert round(resumen["morosidad_pct"], 2) == 22.98
         print("reglas OK sin openpyxl ni sqlite3")
         """
         % (str(_PROJECT), str(DATA))

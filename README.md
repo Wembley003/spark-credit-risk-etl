@@ -1,6 +1,6 @@
 # ETL de riesgo de crédito con PySpark
 
-> **Resultado verificado:** sobre la cartera de ejemplo (24 créditos), EAD **$17,955,000** y pérdida esperada **$358,595** — las mismas cifras que el agente de crédito y el lago de Azure, calculadas por dos motores independientes (Spark y pandas). 34 pruebas en verde.
+> **Resultado verificado:** sobre la cartera real de LendingClub (10,000 préstamos), EAD **$144,768,200** y pérdida esperada **$13,646,385.34** — las mismas cifras en Spark y en pandas, dos motores independientes. 46 pruebas en verde.
 
 Un pipeline ETL chico y honesto: lee una cartera de créditos, revisa
 que los datos tengan sentido, calcula las métricas de riesgo que un
@@ -21,23 +21,137 @@ si se programa, sin intervención manual.
 
 ## Datos
 
-`data/portfolio_sample.csv` es la misma cartera de ejemplo del
-proyecto `credit-risk-agent-adk` (24 créditos en 4 segmentos:
-Hipotecario, PyME, Consumo y Tarjeta). No es un invento nuevo: es la
-cartera con la que ya se verificó el agente, así que las cifras tienen
-que coincidir con las suyas — EAD total $17,955,000 y pérdida esperada
-$358,595 — y si no coinciden, algo está mal en el ETL. Esa es la
-gracia de reutilizar los mismos datos: hay un número contra el que
-contrastar.
+`data/lendingclub_sample.csv` es una muestra de **10,000 préstamos
+reales de LendingClub** (Estados Unidos, préstamos personales sin
+garantía, originados entre 2007-07 y 2018-03). Es la misma cartera
+real que usan los demás proyectos de crédito de este portafolio, así
+que las cifras de aquí son comparables con las de los otros repos.
+No es una cartera inventada: cada préstamo existió, cada impago
+ocurrió y cada recuperación se cobró de verdad.
+
+### Procedencia
+
+- **Fuente:** Hugging Face, dataset `zyplai/stabilization-uplift`,
+  archivo `lending_club/train.parquet` (subconjunto documentado de
+  los datos originales de LendingClub).
+- **URL:** https://huggingface.co/datasets/zyplai/stabilization-uplift/resolve/main/lending_club/train.parquet
+- **Descargado:** 4 de diciembre de 2026. **Tamaño:** 7,116,352 bytes.
+  **SHA-256:** `5780cb1819e822325946db81ad2280e6bbab92c1c0412e9ac4d5f234d4eb69ab`.
+- **Archivo completo:** 50,000 préstamos × 112 columnas. El archivo
+  canónico completo de LendingClub (2007–2018Q4, ~1.35M préstamos,
+  1.67 GB) no se descargó: el split train de 50,000 ya es cartera
+  real suficiente para este ETL y cabe en el repo.
+- **Regeneración:** `scripts/prepare_lendingclub_sample.py` reproduce
+  la muestra desde el parquet y verifica el SHA-256 antes de hacer
+  nada. Si el archivo cambió, el script se niega.
+
+### La muestra: criterio, filas y semilla
+
+Muestra aleatoria **estratificada por `loan_status`**, n = 10,000,
+**semilla 42**, reparto proporcional por resto mayor. Se estratifica
+por estatus para que la tasa de impago de la muestra reproduzca la
+del archivo completo (19.41%): un sorteo simple podría salir con más
+o menos impagos por azar y la PD dejaría de ser la medida. El reparto
+resultante: Fully Paid 7,849; Charged Off 1,936; Late (31-120 days)
+129; In Grace Period 44; Late (16-30 days) 23; "Does not meet the
+credit policy, Status:Fully Paid" 15; "...Status:Charged Off" 4. Los
+2 préstamos con estatus "Default" no entran: su cuota proporcional
+es 0.4 préstamos y el resto mayor no les alcanza.
+
+### De LendingClub al esquema del ETL
+
+Un préstamo personal no trae su PD ni su LGD escritas en ninguna
+columna: trae el desenlace (`loan_status`) y lo que se recuperó
+(`recoveries`). La PD y la LGD se **calibran con lo que de verdad
+pasó, grado por grado, sobre el archivo completo de 50,000**
+(la misma idea que medir la tasa de fallos de cada clase de muestra
+antes de aplicarla a cada ejemplar):
 
 | Columna     | Qué es                                                     |
 |-------------|------------------------------------------------------------|
-| id_credito  | identificador del crédito                                  |
-| segmento    | Hipotecario, PyME, Consumo o Tarjeta                       |
-| ead         | exposición en caso de impago, en pesos                     |
-| pd          | probabilidad de impago (0 a 1)                             |
-| lgd         | pérdida dado el impago, como fracción (0 a 1)              |
-| estatus     | vigente o vencido                                          |
+| id_credito  | `LC-` + posición del préstamo en el archivo original (6 dígitos) |
+| segmento    | grado de LendingClub (A–G)                                 |
+| ead         | `funded_amnt`: lo financiado, en dólares                   |
+| pd          | tasa de impago observada del grado (ver tabla)             |
+| lgd         | pérdida realizada del grado: Σ max(funded − total_pymnt, 0) / Σ funded sobre sus impagados |
+| estatus     | vigente o vencido (ver abajo)                              |
+
+- **Impago (default)** = `loan_status` contiene "Charged Off" o es
+  "Default": 9,703 de 50,000 (19.41%).
+- **PD por grado** = impagos del grado / préstamos del grado.
+- **LGD por grado (primaria)** = pérdida realizada sobre lo
+  financiado, medida en los impagados del grado:
+  Σ max(`funded_amnt` − `total_pymnt`, 0) / Σ `funded_amnt`. De cada
+  dólar financiado a un préstamo que acabó impagando, cuánto no se
+  recuperó nunca. Lo pagado (`total_pymnt`) ya incluye las
+  recuperaciones post-castigo, y el suelo en cero por préstamo
+  impide que un préstamo que pagó más de lo financiado (por los
+  intereses) genere una "pérdida negativa". El denominador es lo
+  financiado de los impagados del grado: en este archivo la columna
+  `out_prncp` vale cero para 9,701 de los 9,703 impagados
+  (LendingClub lo pone a cero al castigar el préstamo), así que esa
+  columna no mide el principal vivo al impago y la fórmula literal
+  con ella daría una LGD sin sentido (negativa). Esta es la misma
+  definición que usa el proyecto hermano
+  `credit-risk-portfolio-analytics` a nivel de segmento (PRIME
+  45.19%, NEAR_PRIME 46.63%, SUBPRIME 46.39%; EL $67.6M sobre los
+  50,000): la columna cuadra porque el denominador es el mismo.
+  (A nivel de grado el EL de los 50,000 es $67,720,632.86; la
+  diferencia con sus $67,645,508.69 es solo el nivel de agregación:
+  7 grados en vez de 3 segmentos.)
+- **LGD secundaria** = 1 − `recoveries` / `funded_amnt` sobre los
+  impagados del grado (~91–94%). Es la que usó el tablero para su
+  EL ~$135M: mide solo lo recuperado tras el castigo contra todo lo
+  financiado, ignorando lo que el préstamo ya había pagado antes de
+  impagar. Por eso da una LGD mucho mayor y un EL mucho mayor. Se
+  reporta solo como referencia, no es la LGD de este repo.
+- **Estatus "vencido"** = el préstamo está en mora (Late 16-30,
+  Late 31-120, In Grace Period) o castigado (Charged Off, Default);
+  "vigente" si se pagó. La morosidad del ETL es, por tanto, la
+  exposición en mora o castigada sobre la exposición total.
+
+| Grado | Préstamos | Impagos | PD | LGD (realizada) | LGD sec. (rec./funded) |
+|-------|----------:|--------:|----:|----:|----:|
+| A | 8,679 | 522 | 6.01% | 43.95% | 94.37% |
+| B | 14,483 | 1,857 | 12.82% | 45.55% | 93.07% |
+| C | 14,209 | 3,113 | 21.91% | 46.71% | 92.19% |
+| D | 7,489 | 2,208 | 29.48% | 46.53% | 91.91% |
+| E | 3,626 | 1,350 | 37.23% | 45.42% | 91.23% |
+| F | 1,166 | 500 | 42.88% | 48.74% | 90.64% |
+| G | 348 | 153 | 43.97% | 46.79% | 91.46% |
+
+La LGD realizada apenas varía por grado (44–49%): una vez que un
+préstamo de LendingClub impaga, el resultado de la recuperación es
+parecido sea cual sea el grado — el riesgo vive en la PD, no en la
+LGD. La pérdida realizada total sobre los impagados de los 50,000
+es $69,132,969.80, contra un EL del modelo de $67.6M: el modelo se
+queda 2.2% por debajo de lo que de verdad se perdió.
+
+### Las cifras (verificadas por dos motores)
+
+| Métrica | Valor |
+|---------|------:|
+| Créditos | 10,000 |
+| EAD total | $144,768,200 |
+| Pérdida esperada (EAD × PD × LGD) | $13,646,385.34 |
+| PD ponderada por exposición | 20.38% |
+| Cartera vencida (mora + castigo) | $33,260,900 |
+| Morosidad | 22.98% |
+| Tasa de impago observada en la muestra | 19.40% (1,940 de 10,000) |
+
+Spark y pandas dan lo mismo al centavo (los tests lo comprueban):
+si no coinciden, algo está mal en el ETL.
+
+### Limitación honesta
+
+Son préstamos personales **sin garantía**: no hay LTV ni colateral
+hipotecario, y la PD y la LGD son **por grado, no por préstamo** —
+dos préstamos del mismo grado llevan la misma PD aunque sus FICO y
+sus DTI difieran. Eso es una calibración de cartera, no un score
+individual: para un modelo de PD por préstamo está el proyecto
+hermano `credit-risk-scoring-engine`. La muestra es un split train
+de 50,000 sobre el universo LendingClub 2007–2018, no el universo
+entero.
 
 ## Arquitectura por capas (Bronce → Plata → Oro)
 
@@ -47,7 +161,7 @@ la siguiente pasando por la anterior. La regla es simple — una capa
 no lee nunca de una capa superior, solo de la inmediata inferior.
 
 ```
-data/portfolio_sample.csv
+data/lendingclub_sample.csv
         │  to_bronze: lectura con esquema fijo, sin tocar nada
         ▼
 ┌─ BRONCE ─────────────────────────────────────────────┐
@@ -126,8 +240,8 @@ make run-reference   # lo mismo, pero con pandas (sin Java)
 Otras formas, todas equivalentes:
 
 ```bash
-python -m spark_credit_risk_etl.cli --input data/portfolio_sample.csv
-spark-submit run_etl.py --input data/portfolio_sample.csv --master local[2]
+python -m spark_credit_risk_etl.cli --input data/lendingclub_sample.csv
+spark-submit run_etl.py --input data/lendingclub_sample.csv --master local[2]
 python -m spark_credit_risk_etl.cli --input data/otra.csv --output-dir outputs/ene --reference
 ```
 
@@ -165,11 +279,11 @@ se necesita para este flag y está marcado como opcional en
 
 El ETL deja Parquet y CSV, que son para máquinas y para mirar. Para
 el analista que trabaja en Excel o en Access hay dos exportaciones
-más, con las mismas cifras (EAD $17,955,000, pérdida esperada
-$358,595):
+más, con las mismas cifras (EAD $144,768,200, pérdida esperada
+$13,646,385.34):
 
 - **Excel** (`outputs/portfolio.xlsx`, se genera con `make excel`):
-  las hojas "Cartera" (los 24 créditos con su bucket de PD),
+  las hojas "Cartera" (los 10,000 créditos con su bucket de PD),
   "Por segmento", "Por estatus" y "Buckets PD", más tres tablas
   dinámicas NATIVAS sobre la cartera — por segmento, por estatus y
   por bucket de PD — que Excel y LibreOffice dibujan con los valores
@@ -223,16 +337,17 @@ máquina normal ese puente funciona; aquí simplemente no hace falta.
 ## Pruebas
 
 ```bash
-make test             # 34 pruebas: 9 de Spark + 6 de la referencia
+make test             # 46 pruebas: 9 de Spark + 6 de la referencia
                       # + 5 de la exportación a Excel + 3 de Access
                       # + 8 de Bronce/Plata/Oro + 3 de las tres capas
+                      # + 8 del espejo ADLS + 4 de la muestra de LendingClub
 make test-reference   # solo pandas, sin Java ni Spark
 ```
 
-Las pruebas verifican que la muestra se lea (24 créditos), que la
+Las pruebas verifican que la muestra se lea (10,000 créditos), que la
 validación atrape PD fuera de rango e ids duplicados, que las cifras
-sean exactas (EAD $17,955,000, pérdida esperada $358,595, morosidad
-31.30%), que los segmentos sumen al total y que Spark y pandas den
+sean exactas (EAD $144,768,200, pérdida esperada $13,646,385.34,
+morosidad 22.98%), que los segmentos sumen al total y que Spark y pandas den
 lo mismo. También que `run_etl` aborte con datos rotos en vez de
 inventar números, y que cada capa cumpla su contrato: el Bronce
 preserva lo crudo sin juzgarlo, la Plata no deja pasar filas
@@ -253,10 +368,15 @@ inválidas y el Oro reproduce las cifras conocidas.
 
 ## Limitaciones
 
-- Es un ETL por lotes sobre un CSV chico (24 créditos de ejemplo), no
+- Es un ETL por lotes sobre un CSV de 10,000 préstamos reales, no
   un pipeline en streaming ni un clúster.
-- No hay modelo de PD ni de LGD: las probabilidades vienen dadas en
-  el archivo. Calcularlas sería otro proyecto.
+- No hay modelo de PD ni de LGD por préstamo: las probabilidades son
+  la tasa observada de cada grado, calibrada sobre el archivo
+  completo de LendingClub. Calcular una PD individual sería otro
+  proyecto (ver `credit-risk-scoring-engine`).
+- La LGD es realizada (financiado menos pagado) sobre los impagados:
+  mezcla recuperaciones, comisiones y calendario, y no está
+  descontada a valor presente.
 - El ETL no inventa datos: si la cartera no pasa la validación,
   aborta.
 
@@ -267,7 +387,6 @@ Wembley Emmanuel Ibarra Tepato — noviembre 2026.
 ## Licencia
 
 MIT.
-
 
 ---
 

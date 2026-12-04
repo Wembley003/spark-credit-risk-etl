@@ -4,12 +4,12 @@ Punto de entrada para spark-submit.
 
 Uso:
 
-    spark-submit run_etl.py --input data/portfolio_sample.csv
-    spark-submit run_etl.py --input data/portfolio_sample.csv --master local[2]
+    spark-submit run_etl.py --input data/lendingclub_sample.csv
+    spark-submit run_etl.py --input data/lendingclub_sample.csv --master local[2]
 
 También se puede correr como módulo (sin spark-submit):
 
-    python -m spark_credit_risk_etl.cli --input data/portfolio_sample.csv
+    python -m spark_credit_risk_etl.cli --input data/lendingclub_sample.csv
 """
 
 import sys

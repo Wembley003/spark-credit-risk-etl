@@ -7,6 +7,7 @@ spark-tmp/
 __pycache__/
 *.pyc
 .pytest_cache/
+.pytest-tmp/
 *.parquet
 # Artefactos del build de Access que se regeneran solos (los jars de
 # Jackcess y las clases compiladas). El .accdb y los CSV + esquema

@@ -2,18 +2,18 @@
 
 El archivo `spark-credit-risk-etl.accdb` es una base de datos REAL
 de Microsoft Access (formato ACE14, Access 2010 en adelante), con las
-mismas cifras del ETL: 24 créditos, EAD total $17,955,000 y pérdida
-esperada $358,595. Se construye en Linux con Jackcess (Java), sin
+mismas cifras del ETL: 10,000 créditos, EAD total $144,768,200 y pérdida
+esperada $13,646,385.34. Se construye en Linux con Jackcess (Java), sin
 necesitar Access ni Windows.
 
 ## Qué trae
 
 | Tabla        | Filas | Contenido                                                        |
 |--------------|-------|------------------------------------------------------------------|
-| cartera      | 24    | la cartera limpia, crédito por crédito, con pérdida esperada y bucket de PD |
-| por_segmento | 4     | métricas por segmento (Hipotecario, PyME, Consumo, Tarjeta)      |
+| cartera      | 10,000 | la cartera limpia, crédito por crédito, con pérdida esperada y bucket de PD |
+| por_segmento | 7     | métricas por grado de LendingClub (A–G)                        |
 | por_estatus  | 2     | exposición y pérdida esperada por vigente/vencido                |
-| buckets_pd   | 4     | exposición y pérdida esperada por tramo de PD                    |
+| buckets_pd   | 2     | exposición y pérdida esperada por tramo de PD (5-10% y >=10%)   |
 
 ## Cómo regenerarlo
 
@@ -24,7 +24,7 @@ make access
 ```
 
 El script hace cuatro cosas: (1) vuelca la cartera a CSV con
-`dump_from_outputs.py` (pandas sobre `data/portfolio_sample.csv`),
+`dump_from_outputs.py` (pandas sobre `data/lendingclub_sample.csv`),
 (2) descarga los jars de Jackcess a `access/lib/` si no están,
 (3) compila `AccessBuilder.java` y construye el `.accdb`, y
 (4) verifica con mdbtools que cada tabla tenga las filas que dice

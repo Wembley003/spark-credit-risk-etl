@@ -4,9 +4,9 @@ Access no se puede fabricar desde Python en Linux, así que este
 script prepara lo que el constructor de Java necesita: un CSV por
 tabla y los dos archivos de esquema (``dump_access.dump_tables``).
 Las cifras salen de ``reference_impl`` (pandas) sobre la misma
-cartera de ejemplo del ETL, así que son las mismas que las del
-pipeline de Spark: 24 créditos, EAD $17,955,000, pérdida esperada
-$358,595.
+cartera de LendingClub del ETL, así que son las mismas que las del
+pipeline de Spark: 10,000 créditos, EAD $144,768,200, pérdida esperada
+$13,646,385.34.
 
 Las 4 tablas que van al .accdb:
 
@@ -49,7 +49,7 @@ _spec = importlib.util.spec_from_file_location(
 reference_impl = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference_impl)
 
-DATA = PROJECT_ROOT / "data" / "portfolio_sample.csv"
+DATA = PROJECT_ROOT / "data" / "lendingclub_sample.csv"
 
 
 def build_tables():

@@ -131,7 +131,7 @@ def test_cli_reference_con_upload_adls_usa_el_falso(tmp_path, monkeypatch):
         "spark_credit_risk_etl.adls.build_service_client",
         lambda **kwargs: falso,
     )
-    data = Path(__file__).resolve().parent.parent / "data" / "portfolio_sample.csv"
+    data = Path(__file__).resolve().parent.parent / "data" / "lendingclub_sample.csv"
     out = tmp_path / "outputs"
     codigo = main([
         "--input", str(data),
@@ -149,7 +149,7 @@ def test_cli_upload_adls_sin_configuracion_es_1_y_deja_las_salidas(tmp_path, mon
     monkeypatch.delenv("AZURE_STORAGE_CONNECTION_STRING", raising=False)
     monkeypatch.delenv("AZURE_STORAGE_ACCOUNT", raising=False)
     monkeypatch.delenv("AZURE_STORAGE_KEY", raising=False)
-    data = Path(__file__).resolve().parent.parent / "data" / "portfolio_sample.csv"
+    data = Path(__file__).resolve().parent.parent / "data" / "lendingclub_sample.csv"
     out = tmp_path / "outputs"
     codigo = main([
         "--input", str(data),

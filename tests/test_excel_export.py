@@ -168,13 +168,13 @@ def test_cli_con_parquet_real(tmp_path):
     wb = load_workbook(out)
     assert wb.sheetnames == EXPECTED_SHEETS
     cartera = wb["Cartera"]
-    assert cartera.max_row == 25  # 24 créditos + encabezado
+    assert cartera.max_row == 10_001  # 10,000 créditos + encabezado
     headers = [c.value for c in cartera[1]]
     ead_col = headers.index("ead") + 1
     el_col = headers.index("perdida_esperada") + 1
     ead_total = sum(cartera.cell(row=r, column=ead_col).value
-                    for r in range(2, 26))
+                    for r in range(2, 10_002))
     el_total = sum(cartera.cell(row=r, column=el_col).value
-                   for r in range(2, 26))
-    assert ead_total == pytest.approx(17_955_000.0)
-    assert el_total == pytest.approx(358_595.0)
+                   for r in range(2, 10_002))
+    assert ead_total == pytest.approx(144_768_200.0)
+    assert el_total == pytest.approx(13_646_385.34)

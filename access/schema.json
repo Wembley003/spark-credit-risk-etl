@@ -2,7 +2,7 @@
   "tables": [
     {
       "name": "cartera",
-      "rows": 24,
+      "rows": 10000,
       "columns": [
         {
           "name": "id_credito",
@@ -45,7 +45,7 @@
     },
     {
       "name": "por_segmento",
-      "rows": 4,
+      "rows": 7,
       "columns": [
         {
           "name": "segmento",
@@ -105,7 +105,7 @@
     },
     {
       "name": "buckets_pd",
-      "rows": 4,
+      "rows": 2,
       "columns": [
         {
           "name": "pd_bucket",

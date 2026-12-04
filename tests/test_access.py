@@ -36,7 +36,7 @@ def test_dump_tablas_y_filas(tmp_path):
     ]
     rows = {t["name"]: t["rows"] for t in summary["tables"]}
     assert rows == {
-        "cartera": 24, "por_segmento": 4, "por_estatus": 2, "buckets_pd": 4,
+        "cartera": 10_000, "por_segmento": 7, "por_estatus": 2, "buckets_pd": 2,
     }
 
     # El esquema plano lista las 4 tablas y sus columnas.
@@ -50,26 +50,28 @@ def test_dump_tablas_y_filas(tmp_path):
     with open(tmp_path / "csv" / "cartera.csv", newline="",
               encoding="utf-8") as fh:
         cartera = list(csv.DictReader(fh))
-    assert len(cartera) == 24
-    assert sum(float(r["ead"]) for r in cartera) == pytest.approx(17_955_000.0)
+    assert len(cartera) == 10_000
+    assert sum(float(r["ead"]) for r in cartera) == pytest.approx(144_768_200.0)
     assert sum(float(r["perdida_esperada"]) for r in cartera) == pytest.approx(
-        358_595.0
+        13_646_385.34
     )
-    assert {r["pd_bucket"] for r in cartera} == {"<2%", "2-5%", "5-10%", ">=10%"}
+    # En LendingClub no hay grados casi sin riesgo: solo dos buckets
+    # tienen préstamos (A en 5-10%, B–G en >=10%).
+    assert {r["pd_bucket"] for r in cartera} == {"5-10%", ">=10%"}
 
     # Los resúmenes suman al total y cubren toda la cartera.
     with open(tmp_path / "csv" / "por_segmento.csv", newline="",
               encoding="utf-8") as fh:
         segmentos = list(csv.DictReader(fh))
     assert sum(float(r["ead_total"]) for r in segmentos) == pytest.approx(
-        17_955_000.0
+        144_768_200.0
     )
-    assert sum(int(r["numero_creditos"]) for r in segmentos) == 24
+    assert sum(int(r["numero_creditos"]) for r in segmentos) == 10_000
     with open(tmp_path / "csv" / "por_estatus.csv", newline="",
               encoding="utf-8") as fh:
         estatus = list(csv.DictReader(fh))
     assert sum(float(r["ead_total"]) for r in estatus) == pytest.approx(
-        17_955_000.0
+        144_768_200.0
     )
 
 
@@ -124,9 +126,12 @@ def test_build_accdb_en_tmp(tmp_path):
     )
     shutil.copytree(PROJECT_ROOT / "data", tmp_path / "data")
     accdb = work / "prueba.accdb"
+    # El build con 10,000 filas tarda minutos: Jackcess inserta fila
+    # por fila y cada inserción escribe página a disco. Con la
+    # cartera vieja de 24 filas sobraban 300 s; con LendingClub no.
     result = subprocess.run(
         [str(work / "build_access.sh"), "prueba.accdb"],
-        cwd=work, capture_output=True, text=True, timeout=300,
+        cwd=work, capture_output=True, text=True, timeout=900,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert accdb.is_file()
@@ -140,8 +145,8 @@ def test_build_accdb_en_tmp(tmp_path):
         "buckets_pd", "cartera", "por_estatus", "por_segmento",
     ]
     for table, expected in (
-        ("cartera", 24), ("por_segmento", 4),
-        ("por_estatus", 2), ("buckets_pd", 4),
+        ("cartera", 10_000), ("por_segmento", 7),
+        ("por_estatus", 2), ("buckets_pd", 2),
     ):
         out = subprocess.run(
             ["mdb-export", str(accdb), table],
@@ -159,5 +164,5 @@ def test_build_accdb_en_tmp(tmp_path):
     el_idx = lines[0].split(",").index("perdida_esperada")
     ead_total = sum(float(l.split(",")[ead_idx]) for l in lines[1:])
     el_total = sum(float(l.split(",")[el_idx]) for l in lines[1:])
-    assert ead_total == pytest.approx(17_955_000.0)
-    assert el_total == pytest.approx(358_595.0)
+    assert ead_total == pytest.approx(144_768_200.0)
+    assert el_total == pytest.approx(13_646_385.34)
